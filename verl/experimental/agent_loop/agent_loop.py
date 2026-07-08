@@ -913,6 +913,12 @@ class AgentLoopWorker:
             "image_grid_thw": multi_modal_inputs.get("image_grid_thw"),
             "video_grid_thw": multi_modal_inputs.get("video_grid_thw"),
         }
+        feature_attention_mask = multi_modal_inputs.get("feature_attention_mask")
+        if feature_attention_mask is not None:
+            multi_modal_kwargs["audio_seqlens"] = feature_attention_mask.sum(-1)
+        video_second_per_grid = multi_modal_inputs.get("video_second_per_grid")
+        if video_second_per_grid is not None:
+            multi_modal_kwargs["second_per_grids"] = video_second_per_grid
         # For transformers>=5.3.0, mm_token_type_ids is only used to calculate position ids.
         if multi_modal_inputs.pop("mm_token_type_ids", None) is not None:
             mm_token_type_ids = torch.zeros_like(input_ids)

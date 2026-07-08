@@ -14,6 +14,7 @@
 
 import types
 
+import numpy as np
 import pytest
 import torch
 
@@ -46,6 +47,36 @@ def test_build_messages_replaces_audio_placeholder() -> None:
         {"type": "audio", "audio": "/tmp/example.wav"},
         {"type": "text", "text": " and answer."},
     ]
+
+
+def test_extract_audio_info_loads_local_audio_path_for_processor(monkeypatch) -> None:
+    pytest.importorskip("datasets")
+    from verl.utils.dataset.rl_dataset import RLHFDataset
+
+    captured = {}
+
+    def fake_load_audio(audio, sampling_rate=16000):
+        captured["audio"] = audio
+        captured["sampling_rate"] = sampling_rate
+        return np.array([0.0, 0.25, -0.25], dtype=np.float32)
+
+    monkeypatch.setattr("transformers.audio_utils.load_audio", fake_load_audio)
+
+    messages = [
+        {
+            "role": "user",
+            "content": [{"type": "audio", "audio": "/tmp/sample.wav"}],
+        }
+    ]
+
+    monkeypatch.setattr("os.path.isfile", lambda path: path == "/tmp/sample.wav")
+
+    audios = RLHFDataset._extract_audio_info(messages, sampling_rate=16000)
+
+    assert isinstance(audios, list)
+    assert isinstance(audios[0], np.ndarray)
+    assert audios[0].dtype == np.float32
+    assert captured == {"audio": "/tmp/sample.wav", "sampling_rate": 16000}
 
 
 def test_build_multimodal_processor_inputs_includes_audio_sampling_rate() -> None:

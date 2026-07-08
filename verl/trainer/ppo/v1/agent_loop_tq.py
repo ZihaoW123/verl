@@ -167,7 +167,14 @@ class AgentLoopWorkerTQ(AgentLoopWorker):
             attention_mask = torch.ones_like(input_ids, dtype=torch.int64)
             multi_modal_inputs = self._compute_multi_modal_inputs(output, input_ids)
             position_ids = self._compute_position_ids(
-                input_ids.unsqueeze(0), attention_mask.unsqueeze(0), multi_modal_inputs
+                input_ids.unsqueeze(0),
+                attention_mask.unsqueeze(0),
+                multi_modal_inputs,
+                output.mm_processor_kwargs
+                if output.mm_processor_kwargs is not None
+                else self._get_mm_processor_kwargs(
+                    output.multi_modal_data.get("audios") if output.multi_modal_data else None
+                ),
             ).squeeze(0)
 
             keys.append(f"{uid}_{session_id}_{i}")

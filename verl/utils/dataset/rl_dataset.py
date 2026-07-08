@@ -23,6 +23,7 @@ import traceback
 from collections import defaultdict
 from io import BytesIO
 from typing import Any, Optional
+from urllib.parse import unquote, urlparse
 
 import datasets
 import numpy as np
@@ -457,8 +458,40 @@ class RLHFDataset(Dataset):
         )
         return images, videos
 
+    @staticmethod
+    def _normalize_audio_path(audio: Any) -> Any:
+        if isinstance(audio, os.PathLike):
+            return os.fspath(audio)
+        if isinstance(audio, str) and audio.startswith("file://"):
+            parsed = urlparse(audio)
+            if parsed.netloc in ("", "localhost"):
+                return unquote(parsed.path)
+        return audio
+
+    @staticmethod
+    def _audio_sampling_rate(config: DictConfig) -> int:
+        mm_processor_kwargs = config.get("mm_processor_kwargs", {}) if config is not None else {}
+        return int(mm_processor_kwargs.get("sampling_rate", 16000))
+
     @classmethod
-    def _extract_audio_info(cls, messages: list[dict]) -> list[Any]:
+    def _load_audio_for_processor(cls, audio: Any, sampling_rate: int) -> Any:
+        if isinstance(audio, dict):
+            if "array" in audio:
+                return audio["array"]
+            for key in ("audio", "audio_url", "path"):
+                if key in audio:
+                    return cls._load_audio_for_processor(audio[key], sampling_rate)
+            return audio
+
+        audio = cls._normalize_audio_path(audio)
+        if isinstance(audio, str) and (audio.startswith(("http://", "https://")) or os.path.isfile(audio)):
+            from transformers.audio_utils import load_audio
+
+            return load_audio(audio, sampling_rate=sampling_rate)
+        return audio
+
+    @classmethod
+    def _extract_audio_info(cls, messages: list[dict], sampling_rate: int = 16000) -> list[Any]:
         audios = []
         for message in messages:
             content = message.get("content")
@@ -468,11 +501,12 @@ class RLHFDataset(Dataset):
                 if not isinstance(item, dict) or item.get("type") != "audio":
                     continue
                 if "audio" in item:
-                    audios.append(item["audio"])
+                    audio = item["audio"]
                 elif "audio_url" in item:
-                    audios.append(item["audio_url"])
+                    audio = item["audio_url"]
                 else:
-                    audios.append({k: v for k, v in item.items() if k != "type"})
+                    audio = {k: v for k, v in item.items() if k != "type"}
+                audios.append(cls._load_audio_for_processor(audio, sampling_rate))
         return audios or None
 
     @classmethod
@@ -495,7 +529,7 @@ class RLHFDataset(Dataset):
             )
         else:
             images, videos = None, None
-        audios = cls._extract_audio_info(messages)
+        audios = cls._extract_audio_info(messages, sampling_rate=cls._audio_sampling_rate(config))
         return images, videos, audios
 
     @classmethod

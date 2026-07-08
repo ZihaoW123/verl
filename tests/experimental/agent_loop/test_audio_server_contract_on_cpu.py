@@ -19,6 +19,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LLM_SERVER_SOURCE = REPO_ROOT / "verl/workers/rollout/llm_server.py"
+AGENT_LOOP_SOURCE = REPO_ROOT / "verl/experimental/agent_loop/agent_loop.py"
+AGENT_LOOP_TQ_SOURCE = REPO_ROOT / "verl/trainer/ppo/v1/agent_loop_tq.py"
 SINGLE_TURN_AGENT_LOOP_SOURCE = REPO_ROOT / "verl/experimental/agent_loop/single_turn_agent_loop.py"
 TOOL_AGENT_LOOP_SOURCE = REPO_ROOT / "verl/experimental/agent_loop/tool_agent_loop.py"
 VLLM_SERVER_SOURCE = REPO_ROOT / "verl/workers/rollout/vllm_rollout/vllm_async_server.py"
@@ -65,3 +67,15 @@ def test_vllm_generate_includes_audio_and_mm_processor_kwargs() -> None:
     source = VLLM_SERVER_SOURCE.read_text(encoding="utf-8")
     assert 'multi_modal_data["audio"] = audio_data' in source
     assert 'prompt_kwargs["mm_processor_kwargs"] = mm_processor_kwargs' in source
+
+
+def test_agent_loop_position_ids_forward_qwen3_omni_audio_and_video_metadata() -> None:
+    source = AGENT_LOOP_SOURCE.read_text(encoding="utf-8")
+    assert 'multi_modal_kwargs["audio_seqlens"] = feature_attention_mask.sum(-1)' in source
+    assert 'multi_modal_kwargs["second_per_grids"] = video_second_per_grid' in source
+
+
+def test_transfer_queue_position_ids_keep_mm_processor_kwargs() -> None:
+    source = AGENT_LOOP_TQ_SOURCE.read_text(encoding="utf-8")
+    assert "output.mm_processor_kwargs" in source
+    assert "self._get_mm_processor_kwargs(" in source
